@@ -66,10 +66,23 @@ assets extracted from the archived Unity 2019 depot.
 
 **Holdables**
 - Equipped wearable holdables stay in the hand after grip release (2022 behavior).
-- Pressing a thumbstick releases the wearable held in that hand back to its body dock.
+- Pressing a thumbstick releases the wearable held in that hand back to its body dock, read
+  through the game's own resolved controller device (SteamVR_Actions under SteamVR, the
+  live `ControllerInputPoller` device otherwise) rather than a fresh XR node query.
+
+**Remote cosmetics era filter**
+- Other players' vanilla shop cosmetics released in 2022 or later are hidden locally, using
+  the game's own built-in "legacy V1" catalog table to tell which items shipped in the 2021
+  launch/early-access catalog. Your own cosmetics are never affected regardless of this
+  setting.
+
+**Settings menu**
+- The desktop GUI (`K`) lists every `ConfigEntry` this plugin defines -- generated from
+  BepInEx's own config file, not a hand-maintained list -- so every value above is editable
+  live, and any new option added later shows up automatically with no extra UI code.
 
 Everything is configurable in `BepInEx/config/com.elywright.gorillaog.cfg` after first
-launch, including every name-fragment sweep.
+launch, including every name-fragment sweep, or live from the in-game settings menu above.
 
 ## Build and install
 
