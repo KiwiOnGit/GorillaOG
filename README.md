@@ -81,6 +81,13 @@ assets extracted from the archived Unity 2019 depot.
   BepInEx's own config file, not a hand-maintained list -- so every value above is editable
   live, and any new option added later shows up automatically with no extra UI code.
 
+**Texture smoothing**
+- Every loaded texture's filter mode is set to Bilinear once at boot (`F10` to re-run on
+  demand), smoothing modern textures that otherwise render sharp/nearest. Runs before old-asset
+  restoration, so restored legacy textures still end up point-filtered afterward rather than
+  blurred. Built directly into this plugin rather than shipped as a separate mod, so
+  initialization order against the rest of this plugin's own texture work is guaranteed.
+
 Everything is configurable in `BepInEx/config/com.elywright.gorillaog.cfg` after first
 launch, including every name-fragment sweep, or live from the in-game settings menu above.
 

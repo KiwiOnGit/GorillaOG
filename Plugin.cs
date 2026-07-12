@@ -45,6 +45,8 @@ namespace GorillaOG
         internal static ConfigEntry<bool> RemoveComputerTabs;
         internal static ConfigEntry<bool> RestoreHuntGamemode;
         internal static ConfigEntry<bool> RestrictRemoteCosmeticsToLaunchYear;
+        internal static ConfigEntry<bool> SmoothTextures;
+        internal static ConfigEntry<KeyCode> ResmoothTexturesKey;
         internal static BepInEx.Logging.ManualLogSource Log;
         internal static bool HoldableAutoHoldEnabled = true;
         internal static bool ForceAllowHoldableRelease;
@@ -120,6 +122,12 @@ namespace GorillaOG
                 "Comma-separated name fragments of particle systems to disable.");
             RemoveModernSFX = Config.Bind("Legacy features", "Remove modern ambience", true,
                 "Disables modern randomized ambient sound players; old looped ambience keeps playing.");
+
+            SmoothTextures = Config.Bind("Visuals", "Smooth textures (bilinear filtering)", true,
+                "Sets every loaded texture's filter mode to Bilinear, smoothing modern textures that render sharp/nearest. " +
+                "Applied once at boot, before old-asset restoration, so restored legacy textures still end up point-filtered afterward.");
+            ResmoothTexturesKey = Config.Bind("Controls", "Re-smooth textures key", KeyCode.F10,
+                "Re-runs the bilinear smoothing pass on demand (formerly a separate mod, SmoothGorilla, now built in).");
 
             harmony = new Harmony(PluginGuid);
             int patchedClasses = 0;
@@ -219,6 +227,8 @@ namespace GorillaOG
         private IEnumerator ApplyOnceAtBoot()
         {
             yield return new WaitForSeconds(2f);
+            if (SmoothTextures.Value)
+                ApplySmoothTextures();
             restorer.Apply();
             LegacyRestore.ApplyMovement();
             LegacyRestore.ApplyAtmosphere();
@@ -235,6 +245,33 @@ namespace GorillaOG
             // safety, but no retry loop: waiting 30 seconds for an object that is provably
             // absent just delayed boot. The wardrobe reskin below still runs either way.
             RestoreLegacyStump(FindAnyByName("lower level"));
+        }
+
+        /// <summary>
+        /// Sets every loaded renderer's main texture to Bilinear filtering (formerly a
+        /// separate mod, SmoothGorilla -- merged in directly so init order against the rest
+        /// of this plugin's own texture work is guaranteed rather than left to BepInEx's
+        /// arbitrary cross-plugin load order). Runs BEFORE restorer.Apply() in
+        /// ApplyOnceAtBoot for exactly that reason: the legacy textures restorer.Apply()
+        /// swaps in are deliberately point-filtered afterward (small pixel-art textures),
+        /// so this pass must never run after it or it would blur them back out.
+        /// </summary>
+        internal static void ApplySmoothTextures()
+        {
+            foreach (Renderer renderer in Resources.FindObjectsOfTypeAll<Renderer>())
+            {
+                if (renderer == null || renderer.sharedMaterial == null || renderer.sharedMaterial.mainTexture == null)
+                    continue;
+
+                // Save the original names for the material and its texture, then change the
+                // filter mode. Resetting the names afterward matters -- some game code paths
+                // (e.g. slippery-surface detection) match by texture/material name.
+                string textureName = renderer.sharedMaterial.mainTexture.name;
+                string materialName = renderer.sharedMaterial.name;
+                renderer.sharedMaterial.mainTexture.filterMode = FilterMode.Bilinear;
+                renderer.sharedMaterial.mainTexture.name = textureName;
+                renderer.sharedMaterial.name = materialName;
+            }
         }
 
         /// <summary>
@@ -286,7 +323,7 @@ namespace GorillaOG
             GUILayout.Label(HoldableAutoHoldEnabled ? "Holdables: enabled" : "Holdables: disabled");
             if (GUILayout.Button(HoldableAutoHoldEnabled ? "Disable holdables" : "Enable holdables"))
                 SetHoldablesEnabled(!HoldableAutoHoldEnabled);
-            GUILayout.Label("Hotkeys: F6/F7 time, F8 weather, F9 reset");
+            GUILayout.Label("Hotkeys: F6/F7 time, F8 weather, F9 reset, F10 re-smooth textures");
 
             GUI.enabled = true;
             GUILayout.Space(10f);
@@ -375,6 +412,11 @@ namespace GorillaOG
             else if (e.keyCode == KeyCode.F9)
             {
                 ResetDayNightOverride();
+                e.Use();
+            }
+            else if (SmoothTextures.Value && e.keyCode == ResmoothTexturesKey.Value)
+            {
+                ApplySmoothTextures();
                 e.Use();
             }
         }
