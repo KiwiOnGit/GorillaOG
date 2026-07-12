@@ -14,12 +14,6 @@ assets extracted from the archived Unity 2019 depot.
 - Old `gorillaface` texture, untinted, so eyes/mouth stay visible on black gorillas.
 - Mouth flaps and voice-driven eye expressions disabled; gold VIM nametags render white.
 
-**Stump layout**
-- Physical computer, MOTD board, code-of-conduct board and the four wall monitors are
-  reparented to their old stump positions; a functional cloned wardrobe is placed at the old
-  wardrobe spot. A synthetic `OldStump` mesh/collider is built from the extracted stump model
-  and texture.
-
 **Atmosphere (old scene RenderSettings)**
 - Fog disabled, flat white ambient, realtime directional sun disabled (the 2022 scene was
   fully baked), post-processing behaviours disabled.
