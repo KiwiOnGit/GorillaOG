@@ -227,6 +227,14 @@ namespace GorillaOG
         // injecting a real old texture into _BaseMap directly and turning the atlas keyword
         // off so the shader actually reads it. "Stump" has no confident old-texture match and
         // is intentionally left out rather than guessed.
+        // Additions below this line were found by cross-referencing each current-game
+        // material's _BaseMap_Atlas texture GUID + _BaseMap_AtlasSlice index against
+        // gorillatextureloader's Remaps.json (a separate, GPL-3.0 community mod's own
+        // per-atlas slice table) -- two materials sharing both the same atlas GUID AND
+        // slice index as an already-confirmed entry are a real match, not a name guess.
+        // Matching slice index alone (different atlas GUID) is coincidental and was
+        // discarded. "Stump" has no old-side texture file anywhere in OldAssets/
+        // RuntimeAssets and is deliberately left unmapped rather than guessed.
         private static readonly Dictionary<string, string> ForestAtlasMaterialTextures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             { "bark", "bark" },
@@ -241,16 +249,50 @@ namespace GorillaOG
             { "Metal", "shelfmetal" },
             { "C_DirtA", "dirt" },
             { "C_RockWallA", "rockwall2" },
+
+            // Confirmed via matching atlas-slice index against Remaps.json (same atlas as
+            // C_DirtA/bark_0, slice 998 == Remaps.json's "ground":998).
+            { "pitground", "ground" },
+            { "pitground_smalltile", "ground" },
+            { "pitgroundgrass", "ground" },
+
+            // Confirmed via matching atlas GUID + slice index against C_RockWallA (slice 2
+            // on the same atlas).
+            { "C_RockWallE", "rockwall2" },
+            { "C_RockWallE_Underwater", "rockwall2" },
+            { "B_CaveWall_Underwater", "rockwall2" },
+
+            // Exact old-side filename match (RuntimeAssets/Textures) -- not slice-confirmed,
+            // but the safest possible guess since the same-named old texture exists and was
+            // clearly authored for this exact surface.
+            { "canyon1", "canyon1" },
+            { "canyon2", "canyon2" },
+            { "canyon3", "canyon3" },
+            { "canyon5", "canyon5" },
+            { "cavewall1", "cavewall1" },
+            { "minewall", "minewall" },
+            { "iceground", "iceground" },
         };
 
         private int ApplyForestMaterialFixes()
         {
             int changed = 0;
+            List<string> unmapped = new List<string>();
             foreach (Material material in Resources.FindObjectsOfTypeAll<Material>())
             {
                 if (material == null) continue;
                 string name = material.name.Replace("(Clone)", string.Empty).Trim();
-                if (!ForestAtlasMaterialTextures.TryGetValue(name, out string textureKey)) continue;
+
+                if (!ForestAtlasMaterialTextures.TryGetValue(name, out string textureKey))
+                {
+                    // Diagnostic only: any other material still using the atlas keyword is a
+                    // real gap in the dictionary above, not something to guess blind. Logged
+                    // once per unique name so a future pass can add a confirmed mapping
+                    // instead of another guess.
+                    if (material.HasProperty("_USE_TEX_ARRAY_ATLAS") && !unmapped.Contains(name))
+                        unmapped.Add(name);
+                    continue;
+                }
                 if (!TryGetTexture(textureKey, out Texture2D old)) continue;
 
                 if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", old);
@@ -259,6 +301,10 @@ namespace GorillaOG
                 material.DisableKeyword("_USE_TEX_ARRAY_ATLAS");
                 changed++;
             }
+
+            if (unmapped.Count > 0)
+                log.LogInfo($"ApplyForestMaterialFixes: {unmapped.Count} atlas material(s) still unmapped: {string.Join(", ", unmapped)}");
+
             return changed;
         }
 

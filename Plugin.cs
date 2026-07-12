@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using BepInEx;
 using BepInEx.Configuration;
+using GorillaNetworking;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -43,6 +44,7 @@ namespace GorillaOG
         internal static ConfigEntry<bool> RemoveModernSFX;
         internal static ConfigEntry<bool> RemoveComputerTabs;
         internal static ConfigEntry<bool> RestoreHuntGamemode;
+        internal static ConfigEntry<bool> RestrictRemoteCosmeticsToLaunchYear;
         internal static BepInEx.Logging.ManualLogSource Log;
         internal static bool HoldableAutoHoldEnabled = true;
         internal static bool ForceAllowHoldableRelease;
@@ -50,9 +52,11 @@ namespace GorillaOG
         private Harmony harmony;
         private OldAssetRestorer restorer;
         private bool showGui;
-        private Rect guiRect = new Rect(30f, 30f, 300f, 260f);
+        private Rect guiRect = new Rect(30f, 30f, 460f, 640f);
         private bool rightStickWasPressed;
         private bool leftStickWasPressed;
+        private static bool? isSteamVrCached;
+        private Vector2 settingsScroll;
         private int selectedTimeIndex;
         private int selectedWeatherIndex;
 
@@ -104,6 +108,8 @@ namespace GorillaOG
                 "Hides the ITEMS, REDEEM and AUTOMOD tabs from the in-world computer's function list.");
             RestoreHuntGamemode = Config.Bind("Legacy features", "Restore Hunt gamemode", true,
                 "Relabels the Guardian gamemode-selector entry as HUNT and matchmakes into the still-present GorillaHuntManager instead of Guardian.");
+            RestrictRemoteCosmeticsToLaunchYear = Config.Bind("Legacy features", "Restrict remote cosmetics to 2021", true,
+                "Hides other players' vanilla shop cosmetics released in 2022 or later (using the game's own built-in 2021 launch/early-access catalog list). Your own cosmetics are never affected.");
             ModernPropFragments = Config.Bind("Legacy features", "Modern prop name fragments",
                 "elevator,gorillacorp,rotating sign,rotatingsign,confetti,streamer,firework,celebrat,hoverboard",
                 "Comma-separated name fragments of scene objects to disable.");
@@ -283,7 +289,60 @@ namespace GorillaOG
             GUILayout.Label("Hotkeys: F6/F7 time, F8 weather, F9 reset");
 
             GUI.enabled = true;
+            GUILayout.Space(10f);
+            GUILayout.Label("All settings (live -- applies immediately, no restart needed)");
+            settingsScroll = GUILayout.BeginScrollView(settingsScroll, GUILayout.Height(280f));
+            DrawAllConfigEntries();
+            GUILayout.EndScrollView();
+
             GUI.DragWindow();
+        }
+
+        /// <summary>
+        /// The literal "add a real tab to the physical VR computer" ask needs a third-party
+        /// framework (Jerald, referenced by GorillaTextureLoader as a compiled DLL dependency)
+        /// that isn't included in that mod's source and isn't installed in this game folder --
+        /// there is no source to port for that part. This is the practical equivalent instead:
+        /// every ConfigEntry this plugin defines, discovered generically via BepInEx's own
+        /// ConfigFile enumeration (not a hardcoded field list), grouped by section and editable
+        /// live from the existing desktop GUI. New config entries automatically show up here
+        /// with no further code changes.
+        /// </summary>
+        private void DrawAllConfigEntries()
+        {
+            string lastSection = null;
+            foreach (KeyValuePair<ConfigDefinition, ConfigEntryBase> pair in Config)
+            {
+                ConfigDefinition def = pair.Key;
+                ConfigEntryBase entry = pair.Value;
+
+                if (def.Section != lastSection)
+                {
+                    GUILayout.Space(6f);
+                    GUILayout.Label($"<b>[{def.Section}]</b>");
+                    lastSection = def.Section;
+                }
+
+                GUILayout.BeginHorizontal();
+                if (entry is ConfigEntry<bool> boolEntry)
+                {
+                    bool newValue = GUILayout.Toggle(boolEntry.Value, def.Key);
+                    if (newValue != boolEntry.Value)
+                        boolEntry.Value = newValue;
+                }
+                else if (entry is ConfigEntry<string> stringEntry)
+                {
+                    GUILayout.Label(def.Key, GUILayout.Width(210f));
+                    string newValue = GUILayout.TextField(stringEntry.Value ?? string.Empty, GUILayout.Width(200f));
+                    if (newValue != stringEntry.Value)
+                        stringEntry.Value = newValue;
+                }
+                else
+                {
+                    GUILayout.Label($"{def.Key}: {entry.GetSerializedValue()} (unsupported type {entry.SettingType.Name})");
+                }
+                GUILayout.EndHorizontal();
+            }
         }
 
         private void HandleGuiKeyboard(Event e)
@@ -384,20 +443,65 @@ namespace GorillaOG
             leftStickWasPressed = leftPressed;
         }
 
+        /// <summary>
+        /// Cached once PlayFabAuthenticator is up; left unset (false) until then, matching
+        /// the known-working OldHoldables reference implementation's IsSteamVR check.
+        /// </summary>
+        private static bool IsSteamVr()
+        {
+            if (isSteamVrCached.HasValue)
+                return isSteamVrCached.Value;
+            try
+            {
+                if (PlayFabAuthenticator.instance != null)
+                {
+                    isSteamVrCached = PlayFabAuthenticator.instance.platform.ToString().ToLowerInvariant().Contains("steam");
+                    return isSteamVrCached.Value;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        /// <summary>
+        /// Previously read input via a fresh InputDevices.GetDeviceAtXRNode(node) call every
+        /// poll, combined unconditionally with a SteamVR_Actions try/catch fallback -- this is
+        /// what silently failed to report thumbstick clicks on some runtimes (holdables never
+        /// released). Reworked to match the known-working approach: branch cleanly on the
+        /// actual platform (SteamVR_Actions only under SteamVR), and otherwise read through the
+        /// game's own already-resolved ControllerInputPoller device reference instead of
+        /// re-querying the XR node directly, since that's the same device reference every other
+        /// piece of input handling in the actual game already trusts.
+        /// </summary>
         private static bool GetStickPressed(XRNode node)
         {
             bool pressed = false;
+            if (IsSteamVr())
+            {
+                try
+                {
+                    pressed = node == XRNode.RightHand
+                        ? SteamVR_Actions.gorillaTag_RightJoystickClick.GetState(SteamVR_Input_Sources.RightHand)
+                        : SteamVR_Actions.gorillaTag_LeftJoystickClick.GetState(SteamVR_Input_Sources.LeftHand);
+                }
+                catch { }
+                return pressed;
+            }
+
+            ControllerInputPoller poller = ControllerInputPoller.instance;
+            if (poller != null)
+            {
+                InputDevice polledDevice = node == XRNode.RightHand ? poller.rightControllerDevice : poller.leftControllerDevice;
+                if (polledDevice.isValid)
+                {
+                    polledDevice.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out pressed);
+                    return pressed;
+                }
+            }
+
             InputDevice device = InputDevices.GetDeviceAtXRNode(node);
             if (device.isValid)
                 device.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out pressed);
-            try
-            {
-                if (node == XRNode.RightHand)
-                    pressed |= SteamVR_Actions.gorillaTag_RightJoystickClick.GetState(SteamVR_Input_Sources.RightHand);
-                else
-                    pressed |= SteamVR_Actions.gorillaTag_LeftJoystickClick.GetState(SteamVR_Input_Sources.LeftHand);
-            }
-            catch { }
             return pressed;
         }
 

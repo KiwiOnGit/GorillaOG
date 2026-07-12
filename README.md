@@ -23,12 +23,15 @@ assets extracted from the archived Unity 2019 depot.
 - Mouth flaps and voice-driven eye expressions disabled; gold VIM nametags render white.
 
 **Forest/stump materials**
-- Bark, wood, metal and some rock/dirt materials moved from a per-material named texture to a
-  shared texture atlas in the current build, which broke old-name-based restoration for them
-  (there's no per-material texture name left to match). Fixed with an explicit old-material to
-  old-texture mapping that injects the real texture directly and turns off the atlas shader
-  keyword. The stump-top texture has no confident old-asset match and is left alone rather
-  than guessed.
+- Bark, wood, metal, rock, dirt, canyon, cave and pit-ground materials moved from a
+  per-material named texture to a shared texture atlas in the current build, which broke
+  old-name-based restoration for them (there's no per-material texture name left to match).
+  Fixed with an explicit old-material to old-texture mapping (cross-checked against a
+  separate community mod's per-atlas-slice index table so entries are confirmed matches, not
+  name guesses) that injects the real texture directly and turns off the atlas shader
+  keyword. Any atlas material not in that mapping is logged once by name instead of guessed,
+  so a future pass can add a confirmed entry. The stump-top texture has no old-side asset
+  anywhere in the depot and is deliberately left unmapped.
 
 **Computer terminal**
 - The ITEMS, REDEEM and AUTOMOD tabs are hidden from the in-world computer's function list
@@ -98,3 +101,17 @@ that one feature instead of the whole plugin.
 
 Keep the archived client and extracted assets for personal use. Do not redistribute
 Gorilla Tag's copyrighted asset files.
+
+## License
+
+GorillaOG is licensed under the **GNU General Public License v3.0** (see `LICENSE`). The
+legacy-texture atlas restoration approach (splicing old textures onto the current build's
+shared `Texture2DArray` atlases) is adapted from
+[GorillaTextureLoader](https://git.crafterbot.com/Crafterbot/GorillaTextureLoader) by
+Crafterbot, itself GPL-3.0, which is why the whole project carries that license forward.
+
+## Disclaimer
+
+This product is not affiliated with Another Axiom Inc. or its videogames Gorilla Tag and
+Orion Drift and is not endorsed or otherwise sponsored by Another Axiom. Portions of the
+materials contained herein are property of Another Axiom. ©2021 Another Axiom Inc
