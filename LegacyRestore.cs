@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Generic;
-using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -70,46 +68,6 @@ namespace GorillaOG
                 }
             }
             return touched;
-        }
-
-        // Serialized values lifted from the archived GorillaTagSJ scene (July 2022 build).
-        internal static void ApplyMovement()
-        {
-            if (!Plugin.RestoreMovement.Value)
-                return;
-            GorillaLocomotion.GTPlayer player = GorillaLocomotion.GTPlayer.Instance;
-            if (player == null)
-                return;
-
-            player.maxArmLength = 1.5f;
-            player.unStickDistance = 0.5f;
-            player.velocityLimit = 0.3f;
-            player.slideVelocityLimit = 0.7f;
-            player.maxJumpSpeed = 6.5f;
-            player.jumpMultiplier = 1.1f;
-            player.minimumRaycastDistance = 0.03f;
-            player.defaultSlideFactor = 0.03f;
-            player.slidingMinimum = 1f;
-            player.defaultPrecision = 0.99f;
-            player.teleportThresholdNoVel = 1f;
-            player.frictionConstant = 30f;
-            player.slideControl = 0.00425f;
-            player.stickDepth = 0.008f;
-
-            if (player.velocityHistorySize != 6)
-            {
-                try
-                {
-                    AccessTools.Field(player.GetType(), "velocityHistory")?.SetValue(player, new Vector3[6]);
-                    AccessTools.Field(player.GetType(), "slideAverageHistory")?.SetValue(player, new Vector3[6]);
-                    AccessTools.Field(player.GetType(), "velocityIndex")?.SetValue(player, 0);
-                    player.velocityHistorySize = 6;
-                }
-                catch (Exception ex)
-                {
-                    Plugin.Log.LogWarning($"velocityHistorySize could not be restored: {ex.Message}");
-                }
-            }
         }
 
         // Old scene RenderSettings: fog disabled, flat white ambient, realtime sun disabled,

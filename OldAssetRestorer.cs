@@ -201,6 +201,8 @@ namespace GorillaOG
                 string[] properties;
                 try { properties = material.GetTexturePropertyNames(); }
                 catch { continue; }
+
+                bool matchedByTexture = false;
                 foreach (string property in properties)
                 {
                     Texture current;
@@ -213,6 +215,22 @@ namespace GorillaOG
                     {
                         material.SetTexture(property, old);
                         changed++;
+                        matchedByTexture = true;
+                    }
+                }
+
+                // Fallback for materials whose texture object was renamed/re-imported but the
+                // MATERIAL itself kept its original name (e.g. a material literally called
+                // "lightfur" using a texture Unity now calls something else internally) --
+                // only tried when no property matched by texture name, so a real texture-name
+                // match always wins.
+                if (!matchedByTexture)
+                {
+                    string materialName = material.name.Replace("(Clone)", string.Empty).Trim();
+                    if (TryGetTexture(materialName, out Texture2D byMaterialName))
+                    {
+                        if (material.HasProperty("_MainTex")) { material.SetTexture("_MainTex", byMaterialName); changed++; }
+                        else if (material.HasProperty("_BaseMap")) { material.SetTexture("_BaseMap", byMaterialName); changed++; }
                     }
                 }
             }
@@ -285,11 +303,19 @@ namespace GorillaOG
 
                 if (!ForestAtlasMaterialTextures.TryGetValue(name, out string textureKey))
                 {
-                    // Diagnostic only: any other material still using the atlas keyword is a
-                    // real gap in the dictionary above, not something to guess blind. Logged
-                    // once per unique name so a future pass can add a confirmed mapping
-                    // instead of another guess.
-                    if (material.HasProperty("_USE_TEX_ARRAY_ATLAS") && !unmapped.Contains(name))
+                    // Diagnostic only: HasProperty("_USE_TEX_ARRAY_ATLAS") is true for almost
+                    // every material in the game (any material on GorillaTag_UberShader
+                    // declares the property, whether it's actually used or not -- a real
+                    // playtest log showed 964 "unmapped" hits this way, including hats, tools
+                    // and VFX that were never forest/atlas materials at all). The real signal
+                    // is whether the keyword is actually ENABLED and an atlas texture is
+                    // actually bound -- that's a much smaller, actionable list.
+                    bool looksLikeRealAtlasUser =
+                        material.HasProperty("_USE_TEX_ARRAY_ATLAS") &&
+                        material.IsKeywordEnabled("_USE_TEX_ARRAY_ATLAS") &&
+                        material.HasProperty("_BaseMap_Atlas") &&
+                        material.GetTexture("_BaseMap_Atlas") != null;
+                    if (looksLikeRealAtlasUser && !unmapped.Contains(name))
                         unmapped.Add(name);
                     continue;
                 }

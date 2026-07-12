@@ -4,6 +4,39 @@ GorillaOG is a BepInEx 5 / Harmony client-side mod for the current PC Gorilla Ta
 restores the look, feel and behavior of the July 18, 2022 build (GorillaTagSJ scene) using
 assets extracted from the archived Unity 2019 depot.
 
+## Added vs. removed, at a glance
+
+**Added back (2022 restoration)**
+- Old `lightfur` skin, `gorillaface` plate and chest badge, tinted by player color like 2022.
+- Old bark/wood/metal/rock/dirt/canyon/cave textures on the current build's shared atlas
+  materials, and old day/night skybox textures.
+- The Hunt gamemode, matchmade from the modern Guardian selector entry.
+- Sticky held cosmetics (stay in hand after grip release, thumbstick click docks them back).
+- 2022 atmosphere: fog off, flat white ambient, no realtime sun, no post-processing.
+- Only 2021 launch/early-access vanilla shop cosmetics show on other players.
+
+**Added (new, not a 2022-era feature)**
+- Bilinear texture smoothing for modern textures that otherwise render sharp/nearest.
+- A live settings menu (desktop GUI, `K`) listing every config value, generated automatically.
+
+**Removed (modern content hidden locally)**
+- ITEMS / REDEEM / AUTOMOD computer terminal tabs.
+- Elevator, rotating message boards, confetti, streamers, fireworks, celebration props
+  (ziplines and rope swings are kept).
+- Fist bump / high five / tag particle effects; ambient particles not present in 2022
+  (butterflies, fireflies, dust, pollen, falling leaves, birds); modern randomized ambient
+  sounds; friendship bracelet stations (visual only -- colliders/scripts untouched).
+- Mouth flaps and voice-driven eye animation; gold VIM nametags render white instead.
+- Vanilla shop cosmetics released in 2022 or later, on other players only.
+
+**Removed from GorillaOG itself (by explicit request, not restored/kept)**
+- The manual weather/time-of-day GUI controls and their F6-F9 hotkeys. The old day/night
+  *skybox texture* restoration (automatic, tied to whatever time/weather the game already
+  picked) is unrelated and still present -- only the player-facing "change the weather/time
+  yourself" controls were removed.
+- 2022 movement-value restoration. Movement now always uses the current game's own values,
+  untouched.
+
 ## What it restores
 
 **Avatar (2022 skin system)**
@@ -21,6 +54,9 @@ assets extracted from the archived Unity 2019 depot.
   exists in the current build -- it's now a second material slot on the rig's default
   `GorillaSkin` (`rig.defaultSkin.chestMaterial`), which is where this is applied instead.
 - Mouth flaps and voice-driven eye expressions disabled; gold VIM nametags render white.
+- Note: this restores the *default* skin. If a separate cosmetics mod (e.g. GorillaCosmetics)
+  has a custom material equipped, that material occupies the same slot and will visually
+  take over -- expected behavior when two mods share one slot, not a bug in either.
 
 **Forest/stump materials**
 - Bark, wood, metal, rock, dirt, canyon, cave and pit-ground materials moved from a
@@ -66,9 +102,11 @@ assets extracted from the archived Unity 2019 depot.
 
 **Holdables**
 - Equipped wearable holdables stay in the hand after grip release (2022 behavior).
-- Pressing a thumbstick releases the wearable held in that hand back to its body dock, read
-  through the game's own resolved controller device (SteamVR_Actions under SteamVR, the
-  live `ControllerInputPoller` device otherwise) rather than a fresh XR node query.
+- Pressing a thumbstick releases the wearable held in that hand back to its body dock. Read
+  from every available input source at once (SteamVR_Actions, the game's own resolved
+  `ControllerInputPoller` device, and a direct XR node query) rather than picking one and
+  hoping it's the one that actually works on a given runtime; a one-time log line reports
+  which sources were available on boot.
 
 **Remote cosmetics era filter**
 - Other players' vanilla shop cosmetics released in 2022 or later are hidden locally, using
@@ -113,8 +151,8 @@ BepInEx/plugins/GorillaOG/
 
 ## Compatibility and scope
 
-The mod does not patch authentication, anti-cheat, matchmaking, ownership, currency, or
-report systems. It only changes local presentation, movement tuning and the held/docked
+The mod does not patch authentication, anti-cheat, matchmaking, ownership, currency,
+movement values, or report systems. It only changes local presentation and the held/docked
 state of your own equipped cosmetics. Gorilla Tag updates may rename methods or assets;
 every Harmony patch class is applied in isolation and logged, so a missing target disables
 that one feature instead of the whole plugin.

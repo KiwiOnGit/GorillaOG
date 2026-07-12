@@ -117,6 +117,8 @@ namespace GorillaOG
         /// the 2022 build was a separate "gorillachest" GameObject but is now baked into a
         /// second material slot on GorillaSkin (rig.defaultSkin.chestMaterial).
         /// </summary>
+        private static bool loggedFirstApply;
+
         internal static void ApplyLegacyGorillaSkin(GorillaBodyRenderer bodyRenderer, Color? overrideColor = null)
         {
             if (!Plugin.RestoreLegacyFur.Value || bodyRenderer == null || bodyRenderer.rig == null ||
@@ -124,6 +126,22 @@ namespace GorillaOG
                 return;
 
             Color color = overrideColor ?? bodyRenderer.rig.playerColor;
+
+            // Logged once (not per-call -- this runs on every color change/rig activation) so
+            // a real LogOutput.log can directly confirm this patch is actually running and
+            // whether it found the fur texture, instead of only being inferable indirectly.
+            // NOTE: a custom skin from another cosmetics mod (e.g. GorillaCosmetics) applied
+            // to the SAME materialsToChangeTo[0] slot afterward will visually override this --
+            // that's an expected interaction between two mods sharing one slot, not a bug here.
+            if (!loggedFirstApply)
+            {
+                loggedFirstApply = true;
+                bool hasFur = OldAssetRestorer.Instance.TryGetTextureEx("lightfur", out _) || LegacyChestAssets.FurFallback != null;
+                bool hasFace = OldAssetRestorer.Instance.TryGetTextureEx("gorillaface", out _);
+                Plugin.Log.LogInfo($"ApplyLegacyGorillaSkin: first run -- lightfur available: {hasFur}, gorillaface available: {hasFace}, " +
+                    $"chest badge embedded: {LegacyChestAssets.ChestFace != null}. Note: a custom cosmetics-mod skin equipped afterward " +
+                    "on the same material slot will visually take over, by design.");
+            }
 
             Material skin = bodyRenderer.myDefaultSkinMaterialInstance;
             if (skin == null && bodyRenderer.rig.materialsToChangeTo != null &&

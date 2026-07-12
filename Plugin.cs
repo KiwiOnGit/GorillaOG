@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.IO;
 using BepInEx;
 using BepInEx.Configuration;
-using GorillaNetworking;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -33,7 +32,6 @@ namespace GorillaOG
         internal static ConfigEntry<bool> EnableHoldableThumbstickToggle;
         internal static ConfigEntry<bool> DisableForestFriendMachines;
         internal static ConfigEntry<bool> RestoreLegacyFur;
-        internal static ConfigEntry<bool> RestoreMovement;
         internal static ConfigEntry<bool> RestoreAtmosphere;
         internal static ConfigEntry<bool> LegacySkybox;
         internal static ConfigEntry<bool> DisableTagEffects;
@@ -57,10 +55,7 @@ namespace GorillaOG
         private Rect guiRect = new Rect(30f, 30f, 460f, 640f);
         private bool rightStickWasPressed;
         private bool leftStickWasPressed;
-        private static bool? isSteamVrCached;
         private Vector2 settingsScroll;
-        private int selectedTimeIndex;
-        private int selectedWeatherIndex;
 
         private void Awake()
         {
@@ -96,8 +91,6 @@ namespace GorillaOG
             RestoreLegacyFur = Config.Bind("Legacy features", "Restore legacy fur", true,
                 "Old lightfur skin, face plate and chest badge for every player. Color 0,0,0 clears the fur texture " +
                 "entirely for a flat black material, like 2022 -- not a black-tinted texture.");
-            RestoreMovement = Config.Bind("Legacy features", "Restore 2022 movement", true,
-                "Applies the exact serialized movement values of the July 2022 build to the player.");
             RestoreAtmosphere = Config.Bind("Legacy features", "Restore atmosphere", true,
                 "Fog off, flat white ambient, realtime sun off and post-processing disabled, matching the 2022 scene.");
             LegacySkybox = Config.Bind("Legacy features", "Legacy skybox", true,
@@ -184,6 +177,16 @@ namespace GorillaOG
             {
                 Log.LogWarning($"ReapplyLegacySkinToAllRigs failed: {ex.Message}");
             }
+
+            // Same event, same reasoning as the fur reapply above: a one-shot boot-time pass
+            // misses every rig/cosmetic/hat that loads afterward (i.e. almost everyone in a
+            // multiplayer lobby). This is event-driven (fires when the active-rig list
+            // changes), never a timer, so it doesn't reintroduce the old repeating-scan lag.
+            if (SmoothTextures.Value)
+            {
+                try { ApplySmoothTextures(); }
+                catch (Exception ex) { Log.LogWarning($"ApplySmoothTextures (rig-change) failed: {ex.Message}"); }
+            }
         }
 
         private void Update()
@@ -230,7 +233,6 @@ namespace GorillaOG
             if (SmoothTextures.Value)
                 ApplySmoothTextures();
             restorer.Apply();
-            LegacyRestore.ApplyMovement();
             LegacyRestore.ApplyAtmosphere();
             LegacyRestore.ApplySkybox();
             LegacyRestore.RemoveModernProps();
@@ -258,9 +260,12 @@ namespace GorillaOG
         /// </summary>
         internal static void ApplySmoothTextures()
         {
+            int touched = 0;
             foreach (Renderer renderer in Resources.FindObjectsOfTypeAll<Renderer>())
             {
                 if (renderer == null || renderer.sharedMaterial == null || renderer.sharedMaterial.mainTexture == null)
+                    continue;
+                if (renderer.sharedMaterial.mainTexture.filterMode == FilterMode.Bilinear)
                     continue;
 
                 // Save the original names for the material and its texture, then change the
@@ -271,7 +276,9 @@ namespace GorillaOG
                 renderer.sharedMaterial.mainTexture.filterMode = FilterMode.Bilinear;
                 renderer.sharedMaterial.mainTexture.name = textureName;
                 renderer.sharedMaterial.name = materialName;
+                touched++;
             }
+            Log.LogInfo($"ApplySmoothTextures: set {touched} texture(s) to Bilinear filtering.");
         }
 
         /// <summary>
@@ -296,36 +303,11 @@ namespace GorillaOG
 
         private void DrawControlWindow(int id)
         {
-            BetterDayNightManager manager = BetterDayNightManager.instance;
-            GUI.enabled = manager != null;
-            GUILayout.Label(manager == null ? "Day/night manager not ready" : "Local weather and time");
-
-            string[] timeNames = manager != null && manager.dayNightLightmapNames != null && manager.dayNightLightmapNames.Length > 0
-                ? manager.dayNightLightmapNames
-                : new[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
-            selectedTimeIndex = Mathf.Clamp(selectedTimeIndex, 0, timeNames.Length - 1);
-            GUILayout.Label("Time of day");
-            selectedTimeIndex = GUILayout.SelectionGrid(selectedTimeIndex, timeNames, 2);
-            if (GUILayout.Button("Apply time"))
-                ApplyTimeOverride(selectedTimeIndex);
-
-            GUILayout.Space(8f);
-            GUILayout.Label("Weather");
-            selectedWeatherIndex = GUILayout.SelectionGrid(selectedWeatherIndex, new[] { "Normal", "Clear", "Rain" }, 3);
-            if (GUILayout.Button("Apply weather"))
-                ApplyWeatherOverride(selectedWeatherIndex);
-
-            GUILayout.Space(8f);
-            if (GUILayout.Button("Reset to network/default"))
-                ResetDayNightOverride();
-
-            GUILayout.Space(8f);
             GUILayout.Label(HoldableAutoHoldEnabled ? "Holdables: enabled" : "Holdables: disabled");
             if (GUILayout.Button(HoldableAutoHoldEnabled ? "Disable holdables" : "Enable holdables"))
                 SetHoldablesEnabled(!HoldableAutoHoldEnabled);
-            GUILayout.Label("Hotkeys: F6/F7 time, F8 weather, F9 reset, F10 re-smooth textures");
+            GUILayout.Label("Hotkey: F10 re-smooth textures");
 
-            GUI.enabled = true;
             GUILayout.Space(10f);
             GUILayout.Label("All settings (live -- applies immediately, no restart needed)");
             settingsScroll = GUILayout.BeginScrollView(settingsScroll, GUILayout.Height(280f));
@@ -394,82 +376,11 @@ namespace GorillaOG
                 return;
             }
 
-            if (e.keyCode == KeyCode.F6)
-            {
-                CycleTime(-1);
-                e.Use();
-            }
-            else if (e.keyCode == KeyCode.F7)
-            {
-                CycleTime(1);
-                e.Use();
-            }
-            else if (e.keyCode == KeyCode.F8)
-            {
-                CycleWeather();
-                e.Use();
-            }
-            else if (e.keyCode == KeyCode.F9)
-            {
-                ResetDayNightOverride();
-                e.Use();
-            }
             else if (SmoothTextures.Value && e.keyCode == ResmoothTexturesKey.Value)
             {
                 ApplySmoothTextures();
                 e.Use();
             }
-        }
-
-        private void CycleTime(int direction)
-        {
-            BetterDayNightManager manager = BetterDayNightManager.instance;
-            if (manager == null || manager.dayNightLightmapNames == null || manager.dayNightLightmapNames.Length == 0)
-                return;
-            selectedTimeIndex = (manager.currentTimeIndex + direction + manager.dayNightLightmapNames.Length) % manager.dayNightLightmapNames.Length;
-            ApplyTimeOverride(selectedTimeIndex);
-        }
-
-        private void CycleWeather()
-        {
-            selectedWeatherIndex = (selectedWeatherIndex + 1) % 3;
-            ApplyWeatherOverride(selectedWeatherIndex);
-        }
-
-        private void ApplyTimeOverride(int index)
-        {
-            BetterDayNightManager manager = BetterDayNightManager.instance;
-            if (manager == null) return;
-            index = Mathf.Clamp(index, 0, manager.dayNightLightmapNames.Length - 1);
-            manager.SetTimeOfDay(index);
-            manager.SetOverrideIndex(index);
-            manager.RequestRepopulateLightmaps();
-            Log.LogInfo($"Applied local time override: {manager.dayNightLightmapNames[index]} ({index}).");
-        }
-
-        private void ApplyWeatherOverride(int index)
-        {
-            BetterDayNightManager manager = BetterDayNightManager.instance;
-            if (manager == null) return;
-            if (index == 0)
-                manager.ClearFixedWeather();
-            else
-                manager.SetFixedWeather(index == 1 ? BetterDayNightManager.WeatherType.None : BetterDayNightManager.WeatherType.Raining);
-            manager.RequestRepopulateLightmaps();
-            Log.LogInfo($"Applied local weather override index {index}.");
-        }
-
-        private void ResetDayNightOverride()
-        {
-            BetterDayNightManager manager = BetterDayNightManager.instance;
-            if (manager == null) return;
-            manager.ClearFixedWeather();
-            manager.UnsetTimeIndexOverrideFunction();
-            manager.currentSetting = TimeSettings.Normal;
-            manager.overrideIndex = -1;
-            manager.RequestRepopulateLightmaps();
-            selectedWeatherIndex = 0;
-            Log.LogInfo("Reset local weather/time overrides to game defaults.");
         }
 
         private void PollHoldableToggle()
@@ -485,65 +396,58 @@ namespace GorillaOG
             leftStickWasPressed = leftPressed;
         }
 
-        /// <summary>
-        /// Cached once PlayFabAuthenticator is up; left unset (false) until then, matching
-        /// the known-working OldHoldables reference implementation's IsSteamVR check.
-        /// </summary>
-        private static bool IsSteamVr()
-        {
-            if (isSteamVrCached.HasValue)
-                return isSteamVrCached.Value;
-            try
-            {
-                if (PlayFabAuthenticator.instance != null)
-                {
-                    isSteamVrCached = PlayFabAuthenticator.instance.platform.ToString().ToLowerInvariant().Contains("steam");
-                    return isSteamVrCached.Value;
-                }
-            }
-            catch { }
-            return false;
-        }
+        private static bool loggedStickInputDiagnostics;
 
         /// <summary>
-        /// Previously read input via a fresh InputDevices.GetDeviceAtXRNode(node) call every
-        /// poll, combined unconditionally with a SteamVR_Actions try/catch fallback -- this is
-        /// what silently failed to report thumbstick clicks on some runtimes (holdables never
-        /// released). Reworked to match the known-working approach: branch cleanly on the
-        /// actual platform (SteamVR_Actions only under SteamVR), and otherwise read through the
-        /// game's own already-resolved ControllerInputPoller device reference instead of
-        /// re-querying the XR node directly, since that's the same device reference every other
-        /// piece of input handling in the actual game already trusts.
+        /// A real playtest log confirmed ReleaseHeldCosmetic never fired all session (on
+        /// confirmed SteamVR/Steam platform) -- the previous version branched EXCLUSIVELY on
+        /// platform (SteamVR_Actions only for Steam users, device polling only otherwise),
+        /// so if that single source is silently failing (SteamVR_Actions throwing, or the
+        /// action just never reporting a click on this specific binding), there was no
+        /// fallback left at all. Reworked to try every source and OR the results together --
+        /// device polling never depends on SteamVR being initialized/bound correctly, so it
+        /// costs nothing to keep it active even under SteamVR. First-call diagnostics are
+        /// logged once so a future LogOutput.log shows exactly which source(s), if any, are
+        /// actually available, instead of guessing again.
         /// </summary>
         private static bool GetStickPressed(XRNode node)
         {
             bool pressed = false;
-            if (IsSteamVr())
-            {
-                try
-                {
-                    pressed = node == XRNode.RightHand
-                        ? SteamVR_Actions.gorillaTag_RightJoystickClick.GetState(SteamVR_Input_Sources.RightHand)
-                        : SteamVR_Actions.gorillaTag_LeftJoystickClick.GetState(SteamVR_Input_Sources.LeftHand);
-                }
-                catch { }
-                return pressed;
-            }
 
             ControllerInputPoller poller = ControllerInputPoller.instance;
+            bool polledDeviceValid = false;
             if (poller != null)
             {
                 InputDevice polledDevice = node == XRNode.RightHand ? poller.rightControllerDevice : poller.leftControllerDevice;
-                if (polledDevice.isValid)
-                {
-                    polledDevice.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out pressed);
-                    return pressed;
-                }
+                polledDeviceValid = polledDevice.isValid;
+                if (polledDeviceValid && polledDevice.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool viaPoller))
+                    pressed |= viaPoller;
             }
 
-            InputDevice device = InputDevices.GetDeviceAtXRNode(node);
-            if (device.isValid)
-                device.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out pressed);
+            InputDevice fallbackDevice = InputDevices.GetDeviceAtXRNode(node);
+            bool fallbackDeviceValid = fallbackDevice.isValid;
+            if (fallbackDeviceValid && fallbackDevice.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool viaFallback))
+                pressed |= viaFallback;
+
+            bool steamVrThrew = false;
+            try
+            {
+                pressed |= node == XRNode.RightHand
+                    ? SteamVR_Actions.gorillaTag_RightJoystickClick.GetState(SteamVR_Input_Sources.RightHand)
+                    : SteamVR_Actions.gorillaTag_LeftJoystickClick.GetState(SteamVR_Input_Sources.LeftHand);
+            }
+            catch
+            {
+                steamVrThrew = true;
+            }
+
+            if (!loggedStickInputDiagnostics)
+            {
+                loggedStickInputDiagnostics = true;
+                Log.LogInfo($"Holdable stick-input sources -- ControllerInputPoller device valid: {polledDeviceValid}, " +
+                    $"InputDevices.GetDeviceAtXRNode valid: {fallbackDeviceValid}, SteamVR_Actions threw: {steamVrThrew}.");
+            }
+
             return pressed;
         }
 
