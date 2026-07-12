@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
@@ -7,6 +8,68 @@ using UnityEngine.XR;
 
 namespace GorillaOG
 {
+    /// <summary>
+    /// Self-contained legacy textures ported from the LegacyChestFace mod (Dec 2022, by a
+    /// third party), embedded directly in GorillaOG so this feature never depends on the
+    /// separately-extracted OldAssets/Textures pipeline being present on a given install.
+    /// </summary>
+    internal static class LegacyChestAssets
+    {
+        private static Texture2D chestFace;
+        private static Texture2D furFallback;
+        private static bool chestFaceLoaded;
+        private static bool furFallbackLoaded;
+
+        internal static Texture2D ChestFace
+        {
+            get
+            {
+                if (!chestFaceLoaded)
+                {
+                    chestFace = LoadEmbedded("GorillaOG.Legacy.gorillachestface.png");
+                    chestFaceLoaded = true;
+                }
+                return chestFace;
+            }
+        }
+
+        internal static Texture2D FurFallback
+        {
+            get
+            {
+                if (!furFallbackLoaded)
+                {
+                    furFallback = LoadEmbedded("GorillaOG.Legacy.lightfur.png");
+                    furFallbackLoaded = true;
+                }
+                return furFallback;
+            }
+        }
+
+        private static Texture2D LoadEmbedded(string resourceName)
+        {
+            try
+            {
+                using Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName);
+                if (stream == null)
+                {
+                    Plugin.Log.LogWarning($"Embedded legacy texture not found: {resourceName}");
+                    return null;
+                }
+                byte[] bytes = new byte[stream.Length];
+                stream.Read(bytes, 0, bytes.Length);
+                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+                tex.LoadImage(bytes);
+                return tex;
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Failed to load embedded legacy texture {resourceName}: {e}");
+                return null;
+            }
+        }
+    }
+
     internal static class PatchUtil
     {
         internal static Type RequiredType(string name)
@@ -45,7 +108,11 @@ namespace GorillaOG
         /// stripped/incompatible in the built game and rendered the whole body invisible.
         /// Instead the old "lightfur" texture is written into the modern material and the
         /// player color tints it like the old client did. A 0,0,0 color clears the texture
-        /// and goes flat black — the classic "000 removes the fur" behavior.
+        /// entirely and leaves a flat Color(0,0,0) material — the classic "000 removes the
+        /// fur" behavior — rather than a black-tinted fur texture.
+        /// Also restores the old chest badge (ported from the LegacyChestFace mod), which in
+        /// the 2022 build was a separate "gorillachest" GameObject but is now baked into a
+        /// second material slot on GorillaSkin (rig.defaultSkin.chestMaterial).
         /// </summary>
         internal static void ApplyLegacyGorillaSkin(GorillaBodyRenderer bodyRenderer, Color? overrideColor = null)
         {
@@ -66,25 +133,31 @@ namespace GorillaOG
             skin.color = color;
             if (pureBlack)
             {
+                // Straight flat material color, no texture at all -- not a black-tinted fur.
                 skin.mainTexture = null;
                 if (skin.HasProperty("_MainTex")) skin.SetTexture("_MainTex", null);
                 if (skin.HasProperty("_BaseMap")) skin.SetTexture("_BaseMap", null);
             }
-            else if (OldAssetRestorer.Instance.TryGetTextureEx("lightfur", out Texture2D fur))
+            else
             {
-                fur.filterMode = FilterMode.Bilinear;
-                fur.anisoLevel = 1;
-                skin.mainTexture = fur;
-                skin.mainTextureScale = Vector2.one;
-                if (skin.HasProperty("_MainTex"))
+                if (!OldAssetRestorer.Instance.TryGetTextureEx("lightfur", out Texture2D fur) || fur == null)
+                    fur = LegacyChestAssets.FurFallback;
+                if (fur != null)
                 {
-                    skin.SetTexture("_MainTex", fur);
-                    skin.SetTextureScale("_MainTex", Vector2.one);
-                }
-                if (skin.HasProperty("_BaseMap"))
-                {
-                    skin.SetTexture("_BaseMap", fur);
-                    skin.SetTextureScale("_BaseMap", Vector2.one);
+                    fur.filterMode = FilterMode.Bilinear;
+                    fur.anisoLevel = 1;
+                    skin.mainTexture = fur;
+                    skin.mainTextureScale = Vector2.one;
+                    if (skin.HasProperty("_MainTex"))
+                    {
+                        skin.SetTexture("_MainTex", fur);
+                        skin.SetTextureScale("_MainTex", Vector2.one);
+                    }
+                    if (skin.HasProperty("_BaseMap"))
+                    {
+                        skin.SetTexture("_BaseMap", fur);
+                        skin.SetTextureScale("_BaseMap", Vector2.one);
+                    }
                 }
             }
 
@@ -100,6 +173,22 @@ namespace GorillaOG
                 if (faceMaterial.HasProperty("_MainTex")) faceMaterial.SetTexture("_MainTex", face);
                 if (faceMaterial.HasProperty("_BaseMap")) faceMaterial.SetTexture("_BaseMap", face);
                 if (faceMaterial.HasProperty("_Color")) faceMaterial.color = Color.white;
+            }
+
+            // Old chest badge. rig.defaultSkin is the same shared GorillaSkin ScriptableObject
+            // for every rig (like the rest of the default-skin asset), so this is idempotent
+            // and cheap to re-apply per rig/per color-change.
+            Material chestMaterial = bodyRenderer.rig.defaultSkin != null ? bodyRenderer.rig.defaultSkin.chestMaterial : null;
+            if (chestMaterial != null)
+            {
+                Texture2D chestTex = LegacyChestAssets.ChestFace;
+                if (chestTex != null)
+                {
+                    chestMaterial.mainTexture = chestTex;
+                    if (chestMaterial.HasProperty("_MainTex")) chestMaterial.SetTexture("_MainTex", chestTex);
+                    if (chestMaterial.HasProperty("_BaseMap")) chestMaterial.SetTexture("_BaseMap", chestTex);
+                    if (chestMaterial.HasProperty("_Color")) chestMaterial.color = Color.white;
+                }
             }
         }
     }

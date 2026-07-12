@@ -10,8 +10,13 @@ assets extracted from the archived Unity 2019 depot.
 - Default skin converted back to the Unity Standard shader with the old `lightfur` texture,
   tinted by the player color exactly like 2022 (`material.color = playerColor`), for you and
   every other player.
-- Color `0,0,0` multiplies the fur to flat black — the classic "000 removes the fur" trick.
+- Color `0,0,0` clears the fur texture entirely and leaves a flat, untextured black material
+  — the classic "000 removes the fur" trick — rather than a black-tinted fur texture.
 - Old `gorillaface` texture, untinted, so eyes/mouth stay visible on black gorillas.
+- Old chest badge restored too (ported from the third-party LegacyChestFace mod, including
+  its textures): the 2022 build had this as its own `gorillachest` object, which no longer
+  exists in the current build -- it's now a second material slot on the rig's default
+  `GorillaSkin` (`rig.defaultSkin.chestMaterial`), which is where this is applied instead.
 - Mouth flaps and voice-driven eye expressions disabled; gold VIM nametags render white.
 
 **Stump layout**

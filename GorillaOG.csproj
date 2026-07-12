@@ -11,9 +11,18 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Remove=".analysis\**\*;.mesh-export\**\*;OldAssets\**\*;OldUnityProject\**\*;NewUnityProject\**\*;NewUnityProject-aa\**\*;RuntimeAssets\**\*;.tools\**\*;scratch\**\*;GorillaCosmetics-master\**\*" />
-    <EmbeddedResource Remove=".analysis\**\*;.mesh-export\**\*;OldAssets\**\*;OldUnityProject\**\*;NewUnityProject\**\*;NewUnityProject-aa\**\*;RuntimeAssets\**\*;.tools\**\*;scratch\**\*;GorillaCosmetics-master\**\*" />
-    <None Remove=".analysis\**\*;.mesh-export\**\*;OldAssets\**\*;OldUnityProject\**\*;NewUnityProject\**\*;NewUnityProject-aa\**\*;RuntimeAssets\**\*;.tools\**\*;scratch\**\*;GorillaCosmetics-master\**\*" />
+    <Compile Remove=".analysis\**\*;.mesh-export\**\*;OldAssets\**\*;OldUnityProject\**\*;NewUnityProject\**\*;NewUnityProject-aa\**\*;NewUnityProject-scene\**\*;RuntimeAssets\**\*;.tools\**\*;scratch\**\*;GorillaCosmetics-master\**\*;GmatConverter\**\*;LegacyChestFace-main\**\*" />
+    <EmbeddedResource Remove=".analysis\**\*;.mesh-export\**\*;OldAssets\**\*;OldUnityProject\**\*;NewUnityProject\**\*;NewUnityProject-aa\**\*;NewUnityProject-scene\**\*;RuntimeAssets\**\*;.tools\**\*;scratch\**\*;GorillaCosmetics-master\**\*;GmatConverter\**\*;LegacyChestFace-main\**\*" />
+    <None Remove=".analysis\**\*;.mesh-export\**\*;OldAssets\**\*;OldUnityProject\**\*;NewUnityProject\**\*;NewUnityProject-aa\**\*;NewUnityProject-scene\**\*;RuntimeAssets\**\*;.tools\**\*;scratch\**\*;GorillaCosmetics-master\**\*;GmatConverter\**\*;LegacyChestFace-main\**\*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\Legacy\gorillachestface.png">
+      <LogicalName>GorillaOG.Legacy.gorillachestface.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Resources\Legacy\lightfur.png">
+      <LogicalName>GorillaOG.Legacy.lightfur.png</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
   <ItemGroup>

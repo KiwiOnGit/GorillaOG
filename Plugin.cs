@@ -81,7 +81,8 @@ namespace GorillaOG
                 "Hides current friend/friendship station props in Forest/Kazbo-style forest containers locally.");
 
             RestoreLegacyFur = Config.Bind("Legacy features", "Restore legacy fur", true,
-                "Old Standard-shader lightfur skin for every player; color 0,0,0 multiplies to flat black like 2022.");
+                "Old lightfur skin, face plate and chest badge for every player. Color 0,0,0 clears the fur texture " +
+                "entirely for a flat black material, like 2022 -- not a black-tinted texture.");
             RestoreMovement = Config.Bind("Legacy features", "Restore 2022 movement", true,
                 "Applies the exact serialized movement values of the July 2022 build to the player.");
             RestoreAtmosphere = Config.Bind("Legacy features", "Restore atmosphere", true,
