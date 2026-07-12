@@ -150,6 +150,21 @@ namespace GorillaOG
             if (skin == null)
                 return;
 
+            // VRRig.playerColor is a plain field with no initializer -- it reads as the CLR
+            // default Color(0,0,0,0) until the real synced color arrives (network sync or
+            // local prefs). This method's very first call happens at GorillaBodyRenderer's
+            // own Awake/Setup, well before that sync -- confirmed by a real playtest log
+            // showing this method DOES run immediately and DOES find every texture, yet the
+            // body still visually looked wrong for a moment. Every real color the game ever
+            // constructs uses `new Color(r,g,b)`, which Unity defaults to alpha 1 -- only the
+            // uninitialized sentinel has alpha 0 too, so checking alpha distinguishes "player
+            // genuinely chose black" from "no real color yet." Skip entirely on the sentinel
+            // rather than misreading it as chosen black and clearing the texture -- the same
+            // method fires again moments later via UpdateColor/InitializeNoobMaterialLocal
+            // with the real color and corrects it then.
+            if (color.r <= 0.0001f && color.g <= 0.0001f && color.b <= 0.0001f && color.a <= 0.0001f)
+                return;
+
             bool pureBlack = color.r <= 0.0001f && color.g <= 0.0001f && color.b <= 0.0001f;
             if (pureBlack)
             {

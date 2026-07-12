@@ -295,30 +295,21 @@ namespace GorillaOG
         private int ApplyForestMaterialFixes()
         {
             int changed = 0;
-            List<string> unmapped = new List<string>();
             foreach (Material material in Resources.FindObjectsOfTypeAll<Material>())
             {
                 if (material == null) continue;
                 string name = material.name.Replace("(Clone)", string.Empty).Trim();
 
+                // Tried logging "any material still using the atlas keyword" as a diagnostic
+                // for finding more forest-material mappings, but a real playtest log showed
+                // the shared atlas system is used far more broadly than just forest surfaces
+                // (600+ hits even after requiring the keyword actually enabled AND a non-null
+                // atlas texture bound -- hats/tools/VFX all legitimately use it too). There's
+                // no reliable signal here to narrow it further without inspecting actual
+                // material assets, so this dictionary is grown by direct investigation
+                // (cross-referencing atlas GUID + slice index) rather than runtime diagnostics.
                 if (!ForestAtlasMaterialTextures.TryGetValue(name, out string textureKey))
-                {
-                    // Diagnostic only: HasProperty("_USE_TEX_ARRAY_ATLAS") is true for almost
-                    // every material in the game (any material on GorillaTag_UberShader
-                    // declares the property, whether it's actually used or not -- a real
-                    // playtest log showed 964 "unmapped" hits this way, including hats, tools
-                    // and VFX that were never forest/atlas materials at all). The real signal
-                    // is whether the keyword is actually ENABLED and an atlas texture is
-                    // actually bound -- that's a much smaller, actionable list.
-                    bool looksLikeRealAtlasUser =
-                        material.HasProperty("_USE_TEX_ARRAY_ATLAS") &&
-                        material.IsKeywordEnabled("_USE_TEX_ARRAY_ATLAS") &&
-                        material.HasProperty("_BaseMap_Atlas") &&
-                        material.GetTexture("_BaseMap_Atlas") != null;
-                    if (looksLikeRealAtlasUser && !unmapped.Contains(name))
-                        unmapped.Add(name);
                     continue;
-                }
                 if (!TryGetTexture(textureKey, out Texture2D old)) continue;
 
                 if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", old);
@@ -327,9 +318,6 @@ namespace GorillaOG
                 material.DisableKeyword("_USE_TEX_ARRAY_ATLAS");
                 changed++;
             }
-
-            if (unmapped.Count > 0)
-                log.LogInfo($"ApplyForestMaterialFixes: {unmapped.Count} atlas material(s) still unmapped: {string.Join(", ", unmapped)}");
 
             return changed;
         }
