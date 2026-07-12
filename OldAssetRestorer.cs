@@ -54,8 +54,9 @@ namespace GorillaOG
                 int textureCount = Plugin.RestoreTextures.Value ? ApplyTextures() : 0;
                 int soundCount = Plugin.RestoreSounds.Value ? ApplySounds() : 0;
                 int modelCount = Plugin.RestoreModels.Value ? ApplyModels() : 0;
-                if (textureCount + soundCount + modelCount > 0)
-                    log.LogInfo($"Restored {textureCount} texture slots, {soundCount} sound slots, and {modelCount} model slots.");
+                int forestCount = Plugin.RestoreForestMaterials.Value ? ApplyForestMaterialFixes() : 0;
+                if (textureCount + soundCount + modelCount + forestCount > 0)
+                    log.LogInfo($"Restored {textureCount} texture slots, {soundCount} sound slots, {modelCount} model slots, and {forestCount} forest materials.");
             }
             catch (Exception ex)
             {
@@ -182,6 +183,15 @@ namespace GorillaOG
             return true;
         }
 
+        // A handful of world textures were renamed at the TEXTURE level between 2022 and now
+        // even though the material keeping them is otherwise unchanged (e.g. Ground.mat's own
+        // texture is now "BeachCliffWall" instead of "ground"/"dirt"). Tried only when a direct
+        // name match fails.
+        private static readonly Dictionary<string, string> TextureNameAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "BeachCliffWall", "ground" },
+        };
+
         private int ApplyTextures()
         {
             int changed = 0;
@@ -196,12 +206,58 @@ namespace GorillaOG
                     Texture current;
                     try { current = material.GetTexture(property); }
                     catch { continue; }
-                    if (current != null && TryGetTexture(current.name.Replace("(Clone)", string.Empty).Trim(), out Texture2D old))
+                    if (current == null) continue;
+                    string name = current.name.Replace("(Clone)", string.Empty).Trim();
+                    if (TryGetTexture(name, out Texture2D old) ||
+                        (TextureNameAliases.TryGetValue(name, out string alias) && TryGetTexture(alias, out old)))
                     {
                         material.SetTexture(property, old);
                         changed++;
                     }
                 }
+            }
+            return changed;
+        }
+
+        // World/stump materials (bark, wood, metal, some rock/dirt variants) moved from a
+        // per-material named Texture2D to a shared Texture2DArray "atlas" referenced by slice
+        // index (_BaseMap_Atlas/_BaseMap_AtlasSlice on GorillaTag_UberShader, gated by the
+        // _USE_TEX_ARRAY_ATLAS toggle keyword) -- their _BaseMap is empty, so no texture NAME
+        // ever exists for ApplyTextures() to match against. Matched by MATERIAL name instead,
+        // injecting a real old texture into _BaseMap directly and turning the atlas keyword
+        // off so the shader actually reads it. "Stump" has no confident old-texture match and
+        // is intentionally left out rather than guessed.
+        private static readonly Dictionary<string, string> ForestAtlasMaterialTextures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "bark", "bark" },
+            { "bark_0", "bark" },
+            { "Ranked_Bark", "bark" },
+            { "TreeBark", "bark" },
+            { "Bark_Tile", "bark" },
+            { "Bark_Tile_Original", "bark" },
+            { "woodensupport", "woodensupport" },
+            { "Wood", "woodshelf" },
+            { "metalbare", "metalbare" },
+            { "Metal", "shelfmetal" },
+            { "C_DirtA", "dirt" },
+            { "C_RockWallA", "rockwall2" },
+        };
+
+        private int ApplyForestMaterialFixes()
+        {
+            int changed = 0;
+            foreach (Material material in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (material == null) continue;
+                string name = material.name.Replace("(Clone)", string.Empty).Trim();
+                if (!ForestAtlasMaterialTextures.TryGetValue(name, out string textureKey)) continue;
+                if (!TryGetTexture(textureKey, out Texture2D old)) continue;
+
+                if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", old);
+                if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", old);
+                if (material.HasProperty("_USE_TEX_ARRAY_ATLAS")) material.SetFloat("_USE_TEX_ARRAY_ATLAS", 0f);
+                material.DisableKeyword("_USE_TEX_ARRAY_ATLAS");
+                changed++;
             }
             return changed;
         }

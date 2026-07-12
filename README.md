@@ -9,15 +9,37 @@ assets extracted from the archived Unity 2019 depot.
 **Avatar (2022 skin system)**
 - Default skin converted back to the Unity Standard shader with the old `lightfur` texture,
   tinted by the player color exactly like 2022 (`material.color = playerColor`), for you and
-  every other player.
-- Color `0,0,0` clears the fur texture entirely and leaves a flat, untextured black material
-  — the classic "000 removes the fur" trick — rather than a black-tinted fur texture.
+  every other player. Point-filtered, no anisotropic filtering -- the original is a small
+  pixel-art texture, and bilinear/aniso just blurs it.
+- Color `0,0,0` swaps in a dedicated, freshly-built material on the game's own live shader
+  (`GorillaTag/UberShader`), pure black with no texture bound at all -- the classic "000
+  removes the fur" trick -- applied to you and to every other player whose color is detected
+  as black, not just locally.
 - Old `gorillaface` texture, untinted, so eyes/mouth stay visible on black gorillas.
 - Old chest badge restored too (ported from the third-party LegacyChestFace mod, including
   its textures): the 2022 build had this as its own `gorillachest` object, which no longer
   exists in the current build -- it's now a second material slot on the rig's default
   `GorillaSkin` (`rig.defaultSkin.chestMaterial`), which is where this is applied instead.
 - Mouth flaps and voice-driven eye expressions disabled; gold VIM nametags render white.
+
+**Forest/stump materials**
+- Bark, wood, metal and some rock/dirt materials moved from a per-material named texture to a
+  shared texture atlas in the current build, which broke old-name-based restoration for them
+  (there's no per-material texture name left to match). Fixed with an explicit old-material to
+  old-texture mapping that injects the real texture directly and turns off the atlas shader
+  keyword. The stump-top texture has no confident old-asset match and is left alone rather
+  than guessed.
+
+**Computer terminal**
+- The ITEMS, REDEEM and AUTOMOD tabs are hidden from the in-world computer's function list
+  (the game's own built-in tab-filtering mechanism, not a patched/removed feature).
+
+**Gamemode**
+- The Guardian gamemode-selector entry is relabeled "HUNT" and matchmakes into the old Hunt
+  gamemode (`GorillaHuntManager`, `GameModeType.HuntDown`) instead -- that gamemode's code is
+  still fully present in the current build, just not exposed in the selector. Guarded at
+  runtime: if Hunt somehow isn't registered as a gamemode in a given build, Guardian is left
+  untouched instead of matchmaking into something undefined.
 
 **Atmosphere (old scene RenderSettings)**
 - Fog disabled, flat white ambient, realtime directional sun disabled (the 2022 scene was
