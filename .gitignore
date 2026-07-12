@@ -1,0 +1,20 @@
+﻿# Ignored Folders
+NewUnityProject/
+NewUnityProject-aa/
+NewUnityProject-scene/
+obj/
+OldAssets/
+OldUnityProject/
+RuntimeAssets/
+scratch/
+GmatConverter/
+GorillaCosmetics-master/
+
+# Build & Hidden Folders
+.analysis/
+.mesh-export/
+.tools/
+bin/
+
+# Binaries
+*.exe

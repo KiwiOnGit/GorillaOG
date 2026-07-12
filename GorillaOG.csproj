@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>GorillaOG</AssemblyName>
+    <RootNamespace>GorillaOG</RootNamespace>
+    <GorillaTagDir Condition="'$(GorillaTagDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Gorilla Tag</GorillaTagDir>
+    <ManagedDir>$(GorillaTagDir)\Gorilla Tag_Data\Managed</ManagedDir>
+    <BepInExDir>$(GorillaTagDir)\BepInEx\core</BepInExDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove=".analysis\**\*;.mesh-export\**\*;OldAssets\**\*;OldUnityProject\**\*;NewUnityProject\**\*;NewUnityProject-aa\**\*;RuntimeAssets\**\*;.tools\**\*;scratch\**\*;GorillaCosmetics-master\**\*" />
+    <EmbeddedResource Remove=".analysis\**\*;.mesh-export\**\*;OldAssets\**\*;OldUnityProject\**\*;NewUnityProject\**\*;NewUnityProject-aa\**\*;RuntimeAssets\**\*;.tools\**\*;scratch\**\*;GorillaCosmetics-master\**\*" />
+    <None Remove=".analysis\**\*;.mesh-export\**\*;OldAssets\**\*;OldUnityProject\**\*;NewUnityProject\**\*;NewUnityProject-aa\**\*;RuntimeAssets\**\*;.tools\**\*;scratch\**\*;GorillaCosmetics-master\**\*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="BepInEx" HintPath="$(BepInExDir)\BepInEx.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(BepInExDir)\0Harmony.dll" Private="false" />
+    <Reference Include="Assembly-CSharp" HintPath="$(ManagedDir)\Assembly-CSharp.dll" Private="false" />
+    <Reference Include="Sirenix.OdinInspector.Attributes" HintPath="$(ManagedDir)\Sirenix.OdinInspector.Attributes.dll" Private="false" />
+    <Reference Include="SteamVR" HintPath="$(ManagedDir)\SteamVR.dll" Private="false" />
+    <Reference Include="SteamVR_Actions" HintPath="$(ManagedDir)\SteamVR_Actions.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(ManagedDir)\UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.AudioModule" HintPath="$(ManagedDir)\UnityEngine.AudioModule.dll" Private="false" />
+    <Reference Include="UnityEngine.ImageConversionModule" HintPath="$(ManagedDir)\UnityEngine.ImageConversionModule.dll" Private="false" />
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(ManagedDir)\UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="UnityEngine.ParticleSystemModule" HintPath="$(ManagedDir)\UnityEngine.ParticleSystemModule.dll" Private="false" />
+    <Reference Include="UnityEngine.AnimationModule" HintPath="$(ManagedDir)\UnityEngine.AnimationModule.dll" Private="false" />
+    <Reference Include="UnityEngine.UnityWebRequestModule" HintPath="$(ManagedDir)\UnityEngine.UnityWebRequestModule.dll" Private="false" />
+    <Reference Include="UnityEngine.UnityWebRequestAudioModule" HintPath="$(ManagedDir)\UnityEngine.UnityWebRequestAudioModule.dll" Private="false" />
+    <Reference Include="UnityEngine.XRModule" HintPath="$(ManagedDir)\UnityEngine.XRModule.dll" Private="false" />
+    <Reference Include="UnityEngine.IMGUIModule" HintPath="$(ManagedDir)\UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.InputLegacyModule" HintPath="$(ManagedDir)\UnityEngine.InputLegacyModule.dll" Private="false" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(ManagedDir)\Newtonsoft.Json.dll" Private="false" />
+  </ItemGroup>
+</Project>
