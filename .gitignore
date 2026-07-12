@@ -19,3 +19,6 @@ bin/
 
 # Binaries
 *.exe
+
+# Release build staging (zipped for GitHub releases, not source)
+Releases/
