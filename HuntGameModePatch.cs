@@ -6,20 +6,27 @@ namespace GorillaOG
     /// <summary>
     /// Relabels the "Guardian" gamemode-selector button as "HUNT" and redirects it to
     /// matchmake into the old Hunt gamemode instead. GorillaHuntManager (GameModeType.HuntDown)
-    /// is still a complete, functional class in the current build -- not gutted -- but whether
-    /// an instance of it is actually attached to the live "GameMode" prefab (and therefore
-    /// registered in GameMode.gameModeKeyByName) couldn't be confirmed without a live game
-    /// session. This patch checks that registration at runtime before redirecting anything, so
-    /// if Hunt genuinely isn't reachable in this build, Guardian is silently left alone instead
-    /// of sending players into an undefined/wrong gamemode.
+    /// is still a complete, functional class in the current build -- not gutted -- and IS
+    /// registered (confirmed live: the relabel below only ever takes effect when
+    /// GameMode.gameModeKeyByName actually contains "HuntDown").
     ///
-    /// Chosen patch point: ModeSelectButton.SetInfo(string Mode, string ModeTitle, ...) --
-    /// where every gamemode-selector button's underlying mode KEY and display text are set.
-    /// GameModeSelectorButtonLayout.SetupButtons() (which calls it) is `async void`, so a
-    /// Postfix there would fire before the actual button-building continuation runs; SetInfo
-    /// itself is a plain synchronous method and the one place both the key string ("Guardian",
-    /// used for matchmaking/room-property lookups) and the label ("GUARDIAN") are set together,
-    /// regardless of which async caller reached it.
+    /// Two separate patch points, deliberately NOT combined into one:
+    ///  1. ModeSelectButtonSetInfoPatch only ever touches the DISPLAY text ("HUNT" instead of
+    ///     "GUARDIAN"). The underlying `Mode` key string is left as "Guardian" untouched.
+    ///     Live playtest found redirecting `Mode` itself here breaks matchmaking: the async
+    ///     GameModeSelectorButtonLayout.SetupButtons() loop separately compares
+    ///     GorillaComputer.instance.currentGameMode.Value against the RAW enum name
+    ///     (`item3.ToString()`, still literally "Guardian") to decide whether the current
+    ///     selection is still valid; if the button's key had already been rewritten to
+    ///     "HuntDown", that comparison always fails, and the "invalid selection" fallback
+    ///     (`SetGameModeWithoutButton(currentButtons[0].gameMode)`) silently resets the
+    ///     selection back to the zone's first button (Casual) the next time the button list
+    ///     refreshes -- which is exactly the "shows HUNT but queues into Casual" bug.
+    ///  2. GameModeStringRedirectPatch instead redirects at the actual matchmaking entry
+    ///     points (GameMode.LoadGameMode(string)/ChangeGameMode(string)) -- the last-mile
+    ///     "spawn/join a room for this gamemode key" calls -- so the whole selector UI's
+    ///     internal state stays consistently "Guardian" (no more spurious resets) and only the
+    ///     actual room-creation/matchmaking step ends up using Hunt.
     /// </summary>
     [HarmonyPatch]
     internal static class ModeSelectButtonSetInfoPatch
@@ -30,30 +37,41 @@ namespace GorillaOG
             return type == null ? null : AccessTools.Method(type, "SetInfo");
         }
 
-        private static void Prefix(ref string Mode, ref string ModeTitle)
+        private static void Prefix(string Mode, ref string ModeTitle)
         {
             if (!Plugin.RestoreHuntGamemode.Value) return;
             if (!string.Equals(Mode, "Guardian", StringComparison.OrdinalIgnoreCase)) return;
-            if (!HuntGamemodeAvailable()) return;
+            if (!HuntGamemodeHelper.Available()) return;
 
-            Mode = "HuntDown";
             ModeTitle = "HUNT";
         }
+    }
 
-        private static bool HuntGamemodeAvailable()
+    /// <summary>
+    /// The actual "spawn/join a room for gamemode X" entry points. Both are plain synchronous
+    /// methods (unlike SetupButtons' async void), so a Prefix reliably runs before the lookup.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class GameModeStringRedirectPatch
+    {
+        private static System.Collections.Generic.IEnumerable<System.Reflection.MethodBase> TargetMethods()
         {
-            try
+            Type type = PatchUtil.RequiredType("GorillaGameModes.GameMode");
+            if (type == null) yield break;
+            foreach (string name in new[] { "LoadGameMode", "ChangeGameMode" })
             {
-                Type gameModeType = PatchUtil.RequiredType("GorillaGameModes.GameMode");
-                if (gameModeType == null) return false;
-                var keyByName = AccessTools.Field(gameModeType, "gameModeKeyByName")
-                    ?.GetValue(null) as System.Collections.IDictionary;
-                return keyByName != null && keyByName.Contains("HuntDown");
+                var method = AccessTools.Method(type, name, new[] { typeof(string) });
+                if (method != null) yield return method;
             }
-            catch
-            {
-                return false;
-            }
+        }
+
+        private static void Prefix(ref string gameMode)
+        {
+            if (!Plugin.RestoreHuntGamemode.Value) return;
+            if (!string.Equals(gameMode, "Guardian", StringComparison.OrdinalIgnoreCase)) return;
+            if (!HuntGamemodeHelper.Available()) return;
+
+            gameMode = "HuntDown";
         }
     }
 
@@ -76,6 +94,25 @@ namespace GorillaOG
         {
             if (Plugin.RestoreHuntGamemode.Value)
                 __result = "HUNT";
+        }
+    }
+
+    internal static class HuntGamemodeHelper
+    {
+        internal static bool Available()
+        {
+            try
+            {
+                Type gameModeType = PatchUtil.RequiredType("GorillaGameModes.GameMode");
+                if (gameModeType == null) return false;
+                var keyByName = AccessTools.Field(gameModeType, "gameModeKeyByName")
+                    ?.GetValue(null) as System.Collections.IDictionary;
+                return keyByName != null && keyByName.Contains("HuntDown");
+            }
+            catch
+            {
+                return false;
+            }
         }
     }
 }

@@ -105,28 +105,6 @@ namespace GorillaOG
             color?.SetValue(text, Color.white, null);
         }
 
-        private static Material blackTemplate;
-
-        /// <summary>
-        /// A fresh material built directly on the game's live UberShader, BaseColor set to
-        /// black, and no texture ever bound (left at the shader's own default) -- built once
-        /// and reused as a CopyPropertiesFromMaterial source, never assigned into a rig's
-        /// materialsToChangeTo directly (see ApplyLegacyGorillaSkin for why).
-        /// </summary>
-        private static Material BlackTemplate
-        {
-            get
-            {
-                if (blackTemplate == null)
-                {
-                    blackTemplate = new Material(UberShader.GetShader()) { name = "GorillaOG_FlatBlack" };
-                    UberShader.BaseColor.SetValue(blackTemplate, Color.black);
-                    blackTemplate.color = Color.black;
-                }
-                return blackTemplate;
-            }
-        }
-
         /// <summary>
         /// Restores the 2022 default skin look on the game's own material. The shader is
         /// deliberately never swapped: replacement shaders looked correct in theory but are
@@ -157,17 +135,25 @@ namespace GorillaOG
             bool pureBlack = color.r <= 0.0001f && color.g <= 0.0001f && color.b <= 0.0001f;
             if (pureBlack)
             {
-                // A dedicated, freshly-built UberShader material (BaseColor black, no texture
-                // ever bound) copied onto the rig's own per-rig instance via
-                // CopyPropertiesFromMaterial -- this resets every property AND keyword state to
-                // match, unlike a bare `.shader =`/SetTexture(null) poke which can leave stale
-                // keyword state behind (the documented cause of "still shows the fur pattern").
-                // Copied onto the SAME instance (not swapped into materialsToChangeTo[0] as a
-                // different object) so nothing can diverge from
-                // GorillaBodyRenderer.myDefaultSkinMaterialInstance, which a couple of game code
-                // paths (skeleton overlay restore) read directly instead of the array slot.
-                skin.CopyPropertiesFromMaterial(BlackTemplate);
+                // IMPORTANT, learned the hard way from a live playtest: do NOT
+                // CopyPropertiesFromMaterial() from a bare `new Material(shader)` template here.
+                // A freshly constructed material only carries the shader's raw declared
+                // defaults, not the actual keyword state the game's own shipped skin material
+                // was authored with in the Editor -- copying it wholesale onto `skin` silently
+                // dropped whatever keyword the real material needs for normal texture sampling.
+                // Since a rig's color reads as (0,0,0) before its real synced value ever
+                // arrives, EVERY player hit this at least once, and after that every later
+                // non-black color rendered as flat solid color (the correct texture was being
+                // set, but the shader had stopped sampling it). Mutate the SAME
+                // already-correctly-configured instance directly instead, same as the non-black
+                // branch does -- this is exactly the "clone a working material, don't build one
+                // from a bare shader reference" rule this project has hit before.
                 skin.color = Color.black;
+                UberShader.BaseColor.SetValue(skin, Color.black);
+                UberShader.BaseMap.SetValue<Texture>(skin, null);
+                skin.mainTexture = null;
+                if (skin.HasProperty("_MainTex")) skin.SetTexture("_MainTex", null);
+                if (skin.HasProperty("_BaseMap")) skin.SetTexture("_BaseMap", null);
             }
             else
             {
