@@ -24,6 +24,7 @@ namespace GorillaOG
         internal static ConfigEntry<bool> DisableGoldNames;
         internal static ConfigEntry<bool> StickyHeldCosmetics;
         internal static ConfigEntry<bool> RestoreTextures;
+        internal static ConfigEntry<bool> RestoreForestMaterials;
         internal static ConfigEntry<bool> RestoreSounds;
         internal static ConfigEntry<bool> RestoreModels;
         internal static ConfigEntry<bool> RestoreSkinnedModels;
@@ -40,6 +41,8 @@ namespace GorillaOG
         internal static ConfigEntry<bool> RemoveAmbientParticles;
         internal static ConfigEntry<string> AmbientParticleFragments;
         internal static ConfigEntry<bool> RemoveModernSFX;
+        internal static ConfigEntry<bool> RemoveComputerTabs;
+        internal static ConfigEntry<bool> RestoreHuntGamemode;
         internal static BepInEx.Logging.ManualLogSource Log;
         internal static bool HoldableAutoHoldEnabled = true;
         internal static bool ForceAllowHoldableRelease;
@@ -67,6 +70,10 @@ namespace GorillaOG
 
             RestoreTextures = Config.Bind("Old assets", "Restore textures", true,
                 "Replaces material textures when an extracted old texture has the same Unity object name.");
+            RestoreForestMaterials = Config.Bind("Old assets", "Restore forest/stump materials", true,
+                "Bark/wood/metal/rock/dirt materials moved to a shared texture atlas and lost their per-material " +
+                "texture name, so the name-based restore above can't reach them; this injects the old texture by " +
+                "material name instead and disables the atlas shader keyword so it's actually used.");
             RestoreSounds = Config.Bind("Old assets", "Restore sounds", true,
                 "Replaces AudioSource clips and AudioClip fields by matching old Unity object names.");
             RestoreModels = Config.Bind("Old assets", "Restore static models", false,
@@ -93,6 +100,10 @@ namespace GorillaOG
                 "Blocks modern fist bump, high five and tag particle effects entirely.");
             RemoveModernProps = Config.Bind("Legacy features", "Remove modern props", true,
                 "Disables the elevator, rotating boards and celebration objects. Ziplines and ropes are kept.");
+            RemoveComputerTabs = Config.Bind("Legacy features", "Remove computer ITEMS/REDEEM/AUTOMOD tabs", true,
+                "Hides the ITEMS, REDEEM and AUTOMOD tabs from the in-world computer's function list.");
+            RestoreHuntGamemode = Config.Bind("Legacy features", "Restore Hunt gamemode", true,
+                "Relabels the Guardian gamemode-selector entry as HUNT and matchmakes into the still-present GorillaHuntManager instead of Guardian.");
             ModernPropFragments = Config.Bind("Legacy features", "Modern prop name fragments",
                 "elevator,gorillacorp,rotating sign,rotatingsign,confetti,streamer,firework,celebrat,hoverboard",
                 "Comma-separated name fragments of scene objects to disable.");
@@ -128,7 +139,37 @@ namespace GorillaOG
             restorer = new OldAssetRestorer(assetRoot, Logger);
             StartCoroutine(restorer.LoadCompressedAudio());
             SceneManager.sceneLoaded += OnSceneLoaded;
+
+            // Belt-and-suspenders for the fur/face/chest restore: the per-rig
+            // GorillaBodyRenderer.UpdateColor Harmony patch already re-applies it on every
+            // color change, but a rig that was already fully set up (colors synced) before
+            // this mod's patches went live would never fire that hook again on its own. This
+            // sweeps every currently-active rig (local and remote) whenever the active-rig
+            // list changes, so nobody is stuck on the un-restored default look.
+            VRRigCache.OnActiveRigsChanged += ReapplyLegacySkinToAllRigs;
+
             Logger.LogInfo($"{PluginName} {PluginVersion} loaded. Asset root: {assetRoot}");
+        }
+
+        private static void ReapplyLegacySkinToAllRigs()
+        {
+            try
+            {
+                foreach (VRRig rig in VRRigCache.ActiveRigs)
+                {
+                    if (rig != null && rig.bodyRenderer != null)
+                        PatchUtil.ApplyLegacyGorillaSkin(rig.bodyRenderer);
+                }
+                if (GorillaTagger.Instance != null && GorillaTagger.Instance.offlineVRRig != null &&
+                    GorillaTagger.Instance.offlineVRRig.bodyRenderer != null)
+                {
+                    PatchUtil.ApplyLegacyGorillaSkin(GorillaTagger.Instance.offlineVRRig.bodyRenderer);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning($"ReapplyLegacySkinToAllRigs failed: {ex.Message}");
+            }
         }
 
         private void Update()
@@ -150,6 +191,7 @@ namespace GorillaOG
         private void OnDestroy()
         {
             SceneManager.sceneLoaded -= OnSceneLoaded;
+            VRRigCache.OnActiveRigsChanged -= ReapplyLegacySkinToAllRigs;
             harmony?.UnpatchSelf();
         }
 

@@ -58,7 +58,10 @@ namespace GorillaOG
                 }
                 byte[] bytes = new byte[stream.Length];
                 stream.Read(bytes, 0, bytes.Length);
-                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear };
+                // Point filter, no mipmaps, no anisotropic filtering -- matches
+                // OldAssetRestorer's own runtime texture loading. These are small, low-res
+                // pixel-art textures; bilinear/aniso just blurs them.
+                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, anisoLevel = 0 };
                 tex.LoadImage(bytes);
                 return tex;
             }
@@ -102,6 +105,28 @@ namespace GorillaOG
             color?.SetValue(text, Color.white, null);
         }
 
+        private static Material blackTemplate;
+
+        /// <summary>
+        /// A fresh material built directly on the game's live UberShader, BaseColor set to
+        /// black, and no texture ever bound (left at the shader's own default) -- built once
+        /// and reused as a CopyPropertiesFromMaterial source, never assigned into a rig's
+        /// materialsToChangeTo directly (see ApplyLegacyGorillaSkin for why).
+        /// </summary>
+        private static Material BlackTemplate
+        {
+            get
+            {
+                if (blackTemplate == null)
+                {
+                    blackTemplate = new Material(UberShader.GetShader()) { name = "GorillaOG_FlatBlack" };
+                    UberShader.BaseColor.SetValue(blackTemplate, Color.black);
+                    blackTemplate.color = Color.black;
+                }
+                return blackTemplate;
+            }
+        }
+
         /// <summary>
         /// Restores the 2022 default skin look on the game's own material. The shader is
         /// deliberately never swapped: replacement shaders looked correct in theory but are
@@ -130,22 +155,30 @@ namespace GorillaOG
                 return;
 
             bool pureBlack = color.r <= 0.0001f && color.g <= 0.0001f && color.b <= 0.0001f;
-            skin.color = color;
             if (pureBlack)
             {
-                // Straight flat material color, no texture at all -- not a black-tinted fur.
-                skin.mainTexture = null;
-                if (skin.HasProperty("_MainTex")) skin.SetTexture("_MainTex", null);
-                if (skin.HasProperty("_BaseMap")) skin.SetTexture("_BaseMap", null);
+                // A dedicated, freshly-built UberShader material (BaseColor black, no texture
+                // ever bound) copied onto the rig's own per-rig instance via
+                // CopyPropertiesFromMaterial -- this resets every property AND keyword state to
+                // match, unlike a bare `.shader =`/SetTexture(null) poke which can leave stale
+                // keyword state behind (the documented cause of "still shows the fur pattern").
+                // Copied onto the SAME instance (not swapped into materialsToChangeTo[0] as a
+                // different object) so nothing can diverge from
+                // GorillaBodyRenderer.myDefaultSkinMaterialInstance, which a couple of game code
+                // paths (skeleton overlay restore) read directly instead of the array slot.
+                skin.CopyPropertiesFromMaterial(BlackTemplate);
+                skin.color = Color.black;
             }
             else
             {
+                skin.color = color;
                 if (!OldAssetRestorer.Instance.TryGetTextureEx("lightfur", out Texture2D fur) || fur == null)
                     fur = LegacyChestAssets.FurFallback;
                 if (fur != null)
                 {
-                    fur.filterMode = FilterMode.Bilinear;
-                    fur.anisoLevel = 1;
+                    // Never override filterMode/anisoLevel here -- both OldAssetRestorer and
+                    // LegacyChestAssets already set Point/no-aniso to match the original low-res
+                    // texture's own look; bilinear/aniso just blurs a small pixel-art texture.
                     skin.mainTexture = fur;
                     skin.mainTextureScale = Vector2.one;
                     if (skin.HasProperty("_MainTex"))
@@ -167,7 +200,6 @@ namespace GorillaOG
             if (faceRenderer != null && faceRenderer.sharedMaterial != null &&
                 OldAssetRestorer.Instance.TryGetTextureEx("gorillaface", out Texture2D face))
             {
-                face.filterMode = FilterMode.Bilinear;
                 Material faceMaterial = faceRenderer.sharedMaterial;
                 faceMaterial.mainTexture = face;
                 if (faceMaterial.HasProperty("_MainTex")) faceMaterial.SetTexture("_MainTex", face);
