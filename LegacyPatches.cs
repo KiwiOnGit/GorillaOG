@@ -241,6 +241,17 @@ namespace GorillaOG
                     if (chestMaterial.HasProperty("_Color")) chestMaterial.color = Color.white;
                 }
             }
+
+            // Mutating the material asset above is not enough on its own: GorillaBodyRenderer.
+            // Setup()'s call chain (Refresh -> SetBodyType) early-outs with
+            // "if (_bodyType == type) return;" whenever the body type hasn't actually changed,
+            // which is exactly the case on the very first setup -- so the renderer's own
+            // sharedMaterial reference is never repointed at our mutated instance at that point,
+            // and keeps showing whatever the prefab originally had until something else (a
+            // vanilla material-index change, or another cosmetics mod) forces a repoint later.
+            // ResetBodyMaterial() is the game's own public method for exactly this: force
+            // bodyDefault/bodyNoHead's sharedMaterial to match materialsToChangeTo[0] right now.
+            bodyRenderer.ResetBodyMaterial();
         }
     }
 
