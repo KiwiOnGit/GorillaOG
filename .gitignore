@@ -1,0 +1,28 @@
+﻿# Ignored Folders
+NewUnityProject/
+NewUnityProject-aa/
+NewUnityProject-scene/
+obj/
+OldAssets/
+OldUnityProject/
+RuntimeAssets/
+scratch/
+GmatConverter/
+GorillaCosmetics-master/
+LegacyChestFace-main/
+
+# Reference-only third-party source (GPL-3.0, not redistributed as part of this repo --
+# see README's License section for what was adapted from it and where)
+gorillatextureloader/
+
+# Build & Hidden Folders
+.analysis/
+.mesh-export/
+.tools/
+bin/
+
+# Binaries
+*.exe
+
+# Release build staging (zipped for GitHub releases, not source)
+Releases/
