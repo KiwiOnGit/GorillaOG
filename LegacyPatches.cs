@@ -141,25 +141,18 @@ namespace GorillaOG
             }
             else
             {
-                skin.color = color;
                 if (!OldAssetRestorer.Instance.TryGetTextureEx("lightfur", out Texture2D fur) || fur == null)
                     fur = LegacyChestAssets.FurFallback;
                 if (fur != null)
                 {
-                    
+                    UberShader.BaseMap.SetValue(skin, fur);
                     skin.mainTexture = fur;
                     skin.mainTextureScale = Vector2.one;
-                    if (skin.HasProperty("_MainTex"))
-                    {
-                        skin.SetTexture("_MainTex", fur);
-                        skin.SetTextureScale("_MainTex", Vector2.one);
-                    }
-                    if (skin.HasProperty("_BaseMap"))
-                    {
-                        skin.SetTexture("_BaseMap", fur);
-                        skin.SetTextureScale("_BaseMap", Vector2.one);
-                    }
+                    if (skin.HasProperty("_MainTex")) skin.SetTextureScale("_MainTex", Vector2.one);
+                    if (skin.HasProperty("_BaseMap")) skin.SetTextureScale("_BaseMap", Vector2.one);
                 }
+                UberShader.BaseColor.SetValue(skin, color);
+                skin.color = color;
             }
 
             MeshRenderer faceRenderer = bodyRenderer.faceRenderer;
@@ -167,9 +160,9 @@ namespace GorillaOG
                 OldAssetRestorer.Instance.TryGetTextureEx("gorillaface", out Texture2D face))
             {
                 Material faceMaterial = faceRenderer.sharedMaterial;
+                UberShader.BaseMap.SetValue(faceMaterial, face);
                 faceMaterial.mainTexture = face;
-                if (faceMaterial.HasProperty("_MainTex")) faceMaterial.SetTexture("_MainTex", face);
-                if (faceMaterial.HasProperty("_BaseMap")) faceMaterial.SetTexture("_BaseMap", face);
+                UberShader.BaseColor.SetValue(faceMaterial, Color.white);
                 if (faceMaterial.HasProperty("_Color")) faceMaterial.color = Color.white;
             }
 
@@ -179,14 +172,18 @@ namespace GorillaOG
                 Texture2D chestTex = LegacyChestAssets.ChestFace;
                 if (chestTex != null)
                 {
+                    UberShader.BaseMap.SetValue(chestMaterial, chestTex);
                     chestMaterial.mainTexture = chestTex;
-                    if (chestMaterial.HasProperty("_MainTex")) chestMaterial.SetTexture("_MainTex", chestTex);
-                    if (chestMaterial.HasProperty("_BaseMap")) chestMaterial.SetTexture("_BaseMap", chestTex);
+                    UberShader.BaseColor.SetValue(chestMaterial, Color.white);
                     if (chestMaterial.HasProperty("_Color")) chestMaterial.color = Color.white;
                 }
             }
 
-            bodyRenderer.ResetBodyMaterial();
+            if (bodyRenderer.rig.materialsToChangeTo != null && bodyRenderer.rig.materialsToChangeTo.Length > 0)
+                bodyRenderer.rig.materialsToChangeTo[0] = skin;
+
+            if (bodyRenderer.rig.setMatIndex == 0)
+                bodyRenderer.ResetBodyMaterial();
         }
     }
 

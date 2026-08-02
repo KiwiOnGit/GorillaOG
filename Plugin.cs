@@ -152,8 +152,15 @@ namespace GorillaOG
             Logger.LogInfo($"{PluginName} {PluginVersion} loaded. Asset root: {assetRoot}");
         }
 
+        private static float lastRigChangeReapplyTime = -1000f;
+        private const float RigChangeReapplyCooldownSeconds = 5f;
+
         private static void ReapplyLegacySkinToAllRigs()
         {
+            if (Time.realtimeSinceStartup - lastRigChangeReapplyTime < RigChangeReapplyCooldownSeconds)
+                return;
+            lastRigChangeReapplyTime = Time.realtimeSinceStartup;
+
             try
             {
                 foreach (VRRig rig in VRRigCache.ActiveRigs)
